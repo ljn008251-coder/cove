@@ -28,19 +28,12 @@ func (req RunRequest) environ() []string {
 	return append([]string{}, req.Environment...)
 }
 
-func envKeyMatches(key, name string) bool {
-	if runtime.GOOS == "windows" {
-		return strings.EqualFold(key, name)
-	}
-	return key == name
-}
-
 func (req RunRequest) getenv(name string) string {
 	if req.Environment == nil {
 		return os.Getenv(name)
 	}
 	for i := len(req.Environment) - 1; i >= 0; i-- {
-		if key, value, ok := strings.Cut(req.Environment[i], "="); ok && envKeyMatches(key, name) {
+		if key, value, ok := strings.Cut(req.Environment[i], "="); ok && process.EnvKeyMatches(key, name) {
 			return value
 		}
 	}

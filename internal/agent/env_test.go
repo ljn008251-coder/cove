@@ -424,6 +424,11 @@ func TestRunEnvironmentResolvesCallerCLIWindows(t *testing.T) {
 		}
 	}
 
+	req.Environment = append(req.Environment, "PathExt=.CMD;.EXE")
+	if got, err := req.resolveCLI("dual"); err != nil || !strings.EqualFold(got, priorityCmd) {
+		t.Fatalf("resolveCLI(dual) with .CMD first = %q, %v, want %q", got, err, priorityCmd)
+	}
+
 	// Verify explicit extension lookup also succeeds.
 	if got, err := req.resolveCLI("dsh.cmd"); err != nil || !strings.EqualFold(got, dshCmd) {
 		t.Fatalf("resolveCLI(dsh.cmd) = %q, %v, want %q", got, err, dshCmd)
