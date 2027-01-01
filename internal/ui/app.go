@@ -312,6 +312,7 @@ type App struct {
 	openAgentTerminal      func(dir string, command []string, env []string) (*terminal.Terminal, error)
 	renderTerminalView     func(*terminal.Terminal) ui.Element
 	closeTerminalFunc      func(*terminal.Terminal)
+	archive                archiveBrowser
 	history                historyImport
 	historyChecked         map[string]bool
 	listSessions           func(context.Context, agent.Provider) ([]agent.LocalSession, error)
@@ -827,6 +828,8 @@ func (a *App) ApplyPreferences(path string, p config.Preferences) {
 				Queue:            restoreQueue(st.Queue),
 
 				HandoffSource:     st.HandoffSource,
+				PreviousSessions:  slices.Clone(st.PreviousSessions),
+				HistoryPinned:     st.HistoryPinned,
 				HandoffGoal:       st.HandoffGoal,
 				ContextWindowID:   st.ContextWindowID,
 				ExternalSource:    st.ExternalSource,
@@ -1462,6 +1465,8 @@ func (a *App) savePreferencesAfter(onSaved func(error)) {
 			ReviewNotes:      slices.Clone(th.ReviewNotes),
 
 			HandoffSource:     th.HandoffSource,
+			PreviousSessions:  slices.Clone(th.PreviousSessions),
+			HistoryPinned:     th.HistoryPinned,
 			HandoffGoal:       th.HandoffGoal,
 			ContextWindowID:   th.ContextWindowID,
 			ExternalSource:    th.ExternalSource,
@@ -3666,6 +3671,9 @@ func (a *App) hasOnlyDemoRepos() bool {
 }
 
 func (a *App) createThreadInTab(pane *ChatPane, tab *ChatTab) {
+	if tab.summarizingHistory() {
+		return
+	}
 	prompt := strings.TrimSpace(tab.NewPrompt)
 	atts := cloneAttachments(tab.Attachments)
 	if prompt == "" && len(atts) == 0 {

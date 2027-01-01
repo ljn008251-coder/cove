@@ -1381,6 +1381,9 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 									a.addLocalRepoDialog()
 									a.Sync()
 								})
+							if tab.history != nil {
+								a.renderHistorySummary(pal, pane, tab)
+							}
 						})
 						return
 					}
@@ -1486,6 +1489,10 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 								})
 						}
 
+						if tab.history != nil {
+							a.renderHistorySummary(pal, pane, tab)
+							return
+						}
 						suggestions := []string{
 							a.t("blank.suggestion1"),
 							a.t("blank.suggestion2"),
@@ -1574,6 +1581,10 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 				})
 
 				var area *ui.TextAreaElement
+				maxLines := 5
+				if tab.history != nil {
+					maxLines = 9
+				}
 				area = mentions.input(a, pal, tab, nil).
 					Placeholder(func() string {
 						_ = a.sig.locale.Get()
@@ -1598,7 +1609,7 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 						}
 						return a.t("blank.placeholder")
 					}).
-					Lines(2, 5).
+					Lines(2, maxLines).
 					OnPaste(func(text string) bool {
 						ok := a.handleComposerPaste(c, tab, text)
 						if ok {
@@ -1629,9 +1640,17 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 				area.Key("new-ta-" + tab.ID).
 					Label(a.t("blank.placeholder")).
 					Style(components.ComposerInputStyle(pal))
-
 				ui.Dynamic(func() {
 					_ = a.sig.chatRev.Get()
+					if caret := tab.NewPromptCaret; caret > 0 {
+						tab.NewPromptCaret = 0
+						c.Post(func() {
+							if area.Valid() && a.activeTab() == tab {
+								area.Focus()
+								area.SetTextSelection(caret, caret)
+							}
+						})
+					}
 					_ = a.sig.panesRev.Get()
 					_ = a.sig.showDiff.Get()
 					_ = a.sig.overlayRev.Get()
@@ -1834,7 +1853,7 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 							}
 							components.PrimaryButton(pal, startLabel, icons.send).
 								Key("blank-start-" + tab.ID).
-								Disabled(!ready).
+								Disabled(!ready || tab.summarizingHistory()).
 								OnClick(func() {
 									a.createThreadInTab(pane, tab)
 									a.Sync()
