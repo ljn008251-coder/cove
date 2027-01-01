@@ -4253,6 +4253,28 @@ func waitTurnStart(t *testing.T, tester *ui.Tester, ch <-chan *controllableTurn)
 	return <-ch
 }
 
+func TestDesktopKeyLabels(t *testing.T) {
+	for before, want := range map[string]string{
+		"⌘K": "Ctrl+K", "⌘↵": "Ctrl+Enter", "⌘+ / ⌘- / ⌘0": "Ctrl++ / Ctrl+- / Ctrl+0",
+		"⌃`": "Ctrl+`", "⌘\\": "Ctrl+\\",
+	} {
+		if ui.Cmd != ui.Ctrl {
+			want = before
+		}
+		if got := desktopKeyLabel(before); got != want {
+			t.Errorf("desktopKeyLabel(%q) = %q, want %q", before, got, want)
+		}
+	}
+	for _, locale := range i18n.Supported {
+		app := &App{LocaleOverride: locale}
+		for _, key := range []string{"settings.appearance.fontSizeDesc", "bots.toggleInspector", "chat.hideTray"} {
+			if got := app.t(key); ui.Cmd == ui.Ctrl && (strings.ContainsAny(got, "⌘⌃") || !strings.Contains(got, "Ctrl+")) {
+				t.Errorf("%s %s: %q", locale, key, got)
+			}
+		}
+	}
+}
+
 func TestRunningComposerSteerHint(t *testing.T) {
 	shortcut := ui.ShortcutText(ui.Cmd|ui.Shift, ui.KeyEnter)
 	if runtime.GOOS == "windows" && shortcut != "Ctrl+Shift+Enter" {

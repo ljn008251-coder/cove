@@ -2004,10 +2004,10 @@ func (a *App) renderEmptyThreadCanvas(pal components.Palette, pane *ChatPane, ta
 							key string
 							lbl string
 						}{
-							{"⌘K", a.t("chat.emptyHintCmdK")},
-							{"⌃`", a.t("chat.emptyHintTerm")},
-							{"⌘D", a.t("chat.emptyHintDiff")},
-							{"⌘↵", a.t("chat.emptyHintNewline")},
+							{desktopKeyLabel("⌘K"), a.t("chat.emptyHintCmdK")},
+							{desktopKeyLabel("⌃`"), a.t("chat.emptyHintTerm")},
+							{desktopKeyLabel("⌘D"), a.t("chat.emptyHintDiff")},
+							{desktopKeyLabel("⌘↵"), a.t("chat.emptyHintNewline")},
 						}
 						for _, h := range hints {
 							ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
