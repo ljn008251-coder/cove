@@ -111,12 +111,18 @@ func TestArchiveBrowser(t *testing.T) {
 		a.EnabledAgents = map[Provider]bool{ProviderCodex: true}
 		dir := t.TempDir()
 		th := &Thread{ID: "sample", Title: "Release checklist", Provider: ProviderCodex, SessionID: "demo", ImportedDir: &dir, Workspace: WorkspaceQuick, Status: StatusReady, Messages: []*Message{{ID: "q", IsUser: true, Text: "Prepare notes"}, {ID: "r", Text: "**Verified** the Linux package."}}}
-		a.Threads = []*Thread{th}
+		other := &Thread{ID: "another", Title: "Release Linux", Provider: ProviderClaude, ImportedDir: &dir, Workspace: WorkspaceQuick, Status: StatusReady}
+		a.Threads = []*Thread{th, other}
 		original := a.activeTab()
 		original.NewPrompt = "keep this"
 		tester := ui.NewTester(a.View, 1200, 800)
 		tester.SetLocale("en")
 		summaryClick(t, tester, "Session history")
+		summaryClick(t, tester, "All sources ▾")
+		summaryClick(t, tester, "Codex")
+		if a.archive.source.Peek() != "Codex" || a.archive.choosing.Peek() {
+			t.Fatal("expected source choice to be applied")
+		}
 		summaryImage(t, tester, fmt.Sprintf("archive-%d", theme))
 		if err := tester.Focus("Search messages, folders or IDs"); err != nil {
 			t.Fatal(err)
@@ -139,7 +145,7 @@ func TestArchiveBrowser(t *testing.T) {
 		a.continueArchive(th, ProviderCodex)
 		frameUntil(t, tester, "new draft", func() bool { return a.activeTab() != original })
 		tab := a.activeTab()
-		if tab.ThreadID != "" || tab.history == nil || tab.history.sourceID != th.ID || original.NewPrompt != "keep this" || !strings.Contains(tab.NewPrompt, "Linux") || len(a.Threads) != 1 {
+		if tab.ThreadID != "" || tab.history == nil || tab.history.sourceID != th.ID || original.NewPrompt != "keep this" || !strings.Contains(tab.NewPrompt, "Linux") || len(a.Threads) != 2 {
 			t.Fatal("lost draft or submitted automatically")
 		}
 	}

@@ -110,16 +110,16 @@ func (a *App) renderArchive(p components.Palette) {
 				}
 				label := selected
 				if label == "" {
-					label = a.t("sidebar.filterAll")
+					label = a.t("archive.allSources")
 				}
-				components.GhostButton(p, label+" ▾", icons.search, p.TextSecondary, selected != "").Key("archive-sources").OnClick(func() { b.choosing.Set(!b.choosing.Peek()) })
+				components.GhostButton(p, label+" ▾", nil, p.TextSecondary, selected != "").Key("archive-sources").OnClick(func() { b.choosing.Set(!b.choosing.Peek()) })
 				if b.choosing.Get() {
 					ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(120)).Children(func() {
 						ui.Column().Style(s.Width(s.Fill)).Children(func() {
 							for i, name := range append([]string{""}, slices.Sorted(maps.Keys(names))...) {
 								title := name
 								if name == "" {
-									title = a.t("sidebar.filterAll")
+									title = a.t("archive.allSources")
 								}
 								components.GhostButton(p, title, nil, p.Text, name == selected).Key(fmt.Sprintf("archive-source-%d", i)).OnClick(func() { b.source.Set(name); b.choosing.Set(false) })
 							}

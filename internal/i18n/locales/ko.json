@@ -849,6 +849,7 @@
   "settings.agents.defaultModel": "기본 모델",
   "settings.agents.redetect": "다시 감지",
   "archive.title": "세션 기록",
+  "archive.allSources": "모든 출처",
   "archive.search": "메시지, 폴더 또는 ID 검색",
   "archive.recent": "최근",
   "archive.imports": "가져옴",

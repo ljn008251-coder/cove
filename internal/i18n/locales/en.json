@@ -849,6 +849,7 @@
   "settings.agents.defaultModel": "Default model",
   "settings.agents.redetect": "Re-detect",
   "archive.title": "Session history",
+  "archive.allSources": "All sources",
   "archive.search": "Search messages, folders or IDs",
   "archive.recent": "Recent",
   "archive.imports": "Imported",

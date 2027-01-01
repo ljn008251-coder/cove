@@ -849,6 +849,7 @@
   "settings.agents.defaultModel": "Modèle par défaut",
   "settings.agents.redetect": "Re-détecter",
   "archive.title": "Historique",
+  "archive.allSources": "Toutes les sources",
   "archive.search": "Chercher un message, dossier ou ID",
   "archive.recent": "Récents",
   "archive.imports": "Importés",

@@ -849,6 +849,7 @@
   "settings.agents.defaultModel": "預設模型",
   "settings.agents.redetect": "重新偵測",
   "archive.title": "歷史工作階段",
+  "archive.allSources": "所有來源",
   "archive.search": "搜尋訊息、目錄或 ID",
   "archive.recent": "最近",
   "archive.imports": "匯入",
