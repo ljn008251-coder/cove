@@ -933,7 +933,7 @@ func (a *App) renderThreadSubheader(pal components.Palette, pane *ChatPane, tab 
 						fg := pal.TextMuted
 						lbl := t.Branch
 						if isMultiMain {
-							lbl = repo.Name + " · " + a.tf("sidebar.multiRepoBadge", map[string]any{"count": len(repo.SubRepos)})
+							lbl = a.workspaceName(*repo) + " · " + a.tf("sidebar.multiRepoBadge", map[string]any{"count": len(repo.SubRepos)})
 						} else if isPlainFolder {
 							lbl = a.t("blank.folderPill")
 						} else if t.isMainRepo() {
@@ -1590,9 +1590,9 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 							}
 						case NewSessionMainRepo:
 							if repo.NonGit {
-								return a.tf("blank.placeholderFolder", map[string]any{"folder": repo.Name})
+								return a.tf("blank.placeholderFolder", map[string]any{"folder": a.workspaceName(repo)})
 							}
-							return a.tf("blank.placeholderMainRepo", map[string]any{"repo": repo.Name})
+							return a.tf("blank.placeholderMainRepo", map[string]any{"repo": a.workspaceName(repo)})
 						case NewSessionQuick:
 							return a.t("blank.placeholderQuick")
 						}
@@ -1644,7 +1644,7 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 						a.renderAgentUnavailable(pal, "")
 					}
 					compact := len(a.Panes) > 1 || a.shouldShowDiffPanel()
-					repoLabel := repo.Name
+					repoLabel := a.workspaceName(repo)
 					selectedModelID := tab.NewModelID
 					if selectedModelID == "" {
 						selectedModelID = a.defaultModelIDFor(model.Provider)
@@ -1677,7 +1677,7 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 						startLabel = a.t("blank.startQuickChat")
 					}
 					if compact {
-						if parts := strings.Split(repo.Name, "/"); len(parts) > 1 {
+						if parts := strings.Split(repo.Name, "/"); repoLabel == repo.Name && len(parts) > 1 {
 							repoLabel = parts[len(parts)-1]
 						}
 						if len(a.Panes) > 1 {
@@ -1707,7 +1707,7 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 								repoWrap := ui.Box().Key("blank-repo-" + tab.ID)
 								repoWrap.Children(func() {
 									active := a.SimplePicker.Open && a.SimplePicker.Kind == "repo" && a.SimplePicker.TabID == tab.ID
-									components.GhostButton(pal, repoLabel+" ▾", icons.folder, pal.TextMuted, active).
+									components.GhostButton(pal, repoLabel+" ▾", icons.folder, pal.TextMuted, active).Tooltip(repo.Path).
 										Key("blank-repo-btn-" + tab.ID).
 										OnClick(func() {
 											a.focusPane(pane)
@@ -1738,7 +1738,7 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 								repoWrap := ui.Box().Key("blank-repo-" + tab.ID)
 								repoWrap.Children(func() {
 									active := a.SimplePicker.Open && a.SimplePicker.Kind == "repo" && a.SimplePicker.TabID == tab.ID
-									components.GhostButton(pal, repoLabel+" ▾", icons.folder, pal.TextMuted, active).
+									components.GhostButton(pal, repoLabel+" ▾", icons.folder, pal.TextMuted, active).Tooltip(repo.Path).
 										Key("blank-repo-btn-" + tab.ID).
 										OnClick(func() {
 											a.focusPane(pane)
@@ -1763,7 +1763,7 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 								repoWrap := ui.Box().Key("blank-repo-" + tab.ID)
 								repoWrap.Children(func() {
 									active := a.SimplePicker.Open && a.SimplePicker.Kind == "repo" && a.SimplePicker.TabID == tab.ID
-									components.GhostButton(pal, repoLabel+" ▾", icons.folder, pal.TextMuted, active).
+									components.GhostButton(pal, repoLabel+" ▾", icons.folder, pal.TextMuted, active).Tooltip(repo.Path).
 										Key("blank-repo-btn-" + tab.ID).
 										OnClick(func() {
 											a.focusPane(pane)

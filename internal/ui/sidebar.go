@@ -420,8 +420,12 @@ func (a *App) buildSidebarRows(pal components.Palette) ([]sidebarRow, sidebarSna
 	pinnedCollapsed := q == "" && a.PinnedSectionCollapsed
 	projectsCollapsed := q == "" && a.ProjectsSectionCollapsed
 	byRepo := make(map[string]*sidebarProject, len(a.Repos))
+	labels := a.workspaceLabels()
 	reposByID := make(map[string]Repo, len(a.Repos))
 	for _, repo := range a.Repos {
+		if label := labels[repo.ID]; label != "" {
+			repo.Name = label
+		}
 		byRepo[repo.ID] = &sidebarProject{}
 		reposByID[repo.ID] = repo
 	}
@@ -469,7 +473,8 @@ func (a *App) buildSidebarRows(pal components.Palette) ([]sidebarRow, sidebarSna
 
 	// New chat tabs store indexes into a.Repos, so partition without reordering a.Repos.
 	var pinnedRepos, unpinnedRepos []Repo
-	for _, repo := range a.Repos {
+	for _, original := range a.Repos {
+		repo := reposByID[original.ID]
 		if statusFilter != 0 && !byRepo[repo.ID].hasMatch {
 			continue
 		}
@@ -1005,6 +1010,7 @@ func (a *App) renderRepoHeader(pal components.Palette, repo Repo, project *sideb
 			a.moveThread(th, repoTarget)
 		}
 	})
+	repoHdr.Tooltip(repo.Path)
 	repoHdr.OnPointer(func(ev ui.PointerEvent) {
 		if ev.Kind == ui.PointerPress && ev.Button == 1 {
 			a.openRepoMenu(repo.ID, repoHdr.Bounds())
