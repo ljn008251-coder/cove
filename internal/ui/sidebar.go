@@ -330,6 +330,7 @@ const (
 // MyGo's ui.List compares oldRow == newRow and reuses unchanged visible rows
 // instead of destroying and remounting them on every sidebarRev bump.
 type sidebarRow struct {
+	number         string
 	key            string
 	kind           sidebarRowKind
 	id             string
@@ -691,6 +692,12 @@ func (a *App) buildSidebarRows(pal components.Palette) ([]sidebarRow, sidebarSna
 	if addSection("Chats", len(quick), a.ChatsSectionCollapsed, "sidebar.emptyChats", a.t("sidebar.newQuickChat")) {
 		addSessions("chat-", quick)
 	}
+	if a.LocalTitles {
+		numbers := a.sidebarNumbers()
+		for i := range rows {
+			rows[i].number = numbers[rows[i].thread]
+		}
+	}
 	return rows, snap
 }
 
@@ -821,7 +828,7 @@ func (a *App) drawSidebarRow(pal components.Palette, row sidebarRow, snap *sideb
 			dropHint = a.t("moveSession.dropQuickChat")
 		}
 		ui.Box().Style(s.Width(s.Fill), s.Padding(row.topPad, 0, 0, 4)).Children(func() {
-			a.renderSessionRow(pal, row.prefix, row.thread, nil, row.branch, row.active, row.showQuickRm, row.movable, dropTarget, dropHint)
+			a.renderSessionRow(pal, row.number, row.prefix, row.thread, nil, row.branch, row.active, row.showQuickRm, row.movable, dropTarget, dropHint)
 		})
 
 	case sidebarRowRepo:
@@ -916,7 +923,7 @@ func (a *App) drawSidebarRow(pal components.Palette, row sidebarRow, snap *sideb
 		}
 		sidebarRail(pal, 15, 0, false, row.groupLast, row.repoActive, func() {
 			sidebarRail(pal, 10, 2, row.first, row.last, row.groupActive, func() {
-				a.renderSessionRow(pal, "sess-", th, func() bool { return a.prs.worktrees[threadWorktreeKey(th)] != nil }, row.branch, row.active, row.showQuickRm, row.movable, dropTarget, dropHint)
+				a.renderSessionRow(pal, row.number, "sess-", th, func() bool { return a.prs.worktrees[threadWorktreeKey(th)] != nil }, row.branch, row.active, row.showQuickRm, row.movable, dropTarget, dropHint)
 			})
 		})
 	}
@@ -1152,6 +1159,7 @@ func threadMatchesSidebarFilter(th *Thread, statusFilter int, q string) bool {
 	if q != "" {
 		trackRev(&th.sessionRev)
 		return strings.Contains(strings.ToLower(th.displayTitle()), q) ||
+			(th.localTitle != "" && strings.Contains(strings.ToLower(th.Title), q)) ||
 			strings.Contains(strings.ToLower(th.Branch), q) ||
 			strings.Contains(strings.ToLower(th.ModelLabel), q) ||
 			strings.Contains(strings.ToLower(string(th.Provider)), q)
@@ -1707,7 +1715,7 @@ func (a *App) renderSidebarPR(pal components.Palette, keyPrefix string, th *Thre
 	})
 }
 
-func (a *App) renderSessionRow(pal components.Palette, keyPrefix string, th *Thread, shared func() bool, worktreeShortBranch string, active, showQuickRemove, movable bool, dropTarget *MoveSessionTarget, dropHint string) {
+func (a *App) renderSessionRow(pal components.Palette, number, keyPrefix string, th *Thread, shared func() bool, worktreeShortBranch string, active, showQuickRemove, movable bool, dropTarget *MoveSessionTarget, dropHint string) {
 	padV := float32(5)
 	if a.CompactDensity {
 		padV = 3
@@ -1718,7 +1726,7 @@ func (a *App) renderSessionRow(pal components.Palette, keyPrefix string, th *Thr
 	label := ui.NewMemo(func() sessionLabel {
 		trackRev(&th.sessionRev)
 		title, tag := sessionDisplayLabel(th, worktreeShortBranch)
-		return sessionLabel{title, tag}
+		return sessionLabel{number + title, tag}
 	})
 	wrapAttrs := []s.Attr{
 		s.Width(s.Fill),

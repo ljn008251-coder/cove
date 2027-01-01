@@ -499,6 +499,8 @@ type Thread struct {
 	RepoID                 string
 	Title                  string
 	CustomTitle            string
+	localTitle             string
+	localTitleBase         string
 	Branch                 string
 	BaseBranch             string
 	WorktreePath           string
@@ -662,6 +664,9 @@ func (t *Thread) diffStats() (added, deleted int) {
 func (t *Thread) displayTitle() string {
 	if t.CustomTitle != "" {
 		return t.CustomTitle
+	}
+	if t.localTitle != "" && t.Title == t.localTitleBase {
+		return t.localTitle
 	}
 	return t.Title
 }

@@ -313,6 +313,7 @@ type Preferences struct {
 	BackgroundRuns    *bool             `json:"background_runs_enabled,omitempty"`
 	PreventSleep      bool              `json:"prevent_sleep,omitempty"`
 	InputPredictions  bool              `json:"input_predictions,omitempty"`
+	LocalTitles       bool              `json:"local_titles,omitempty"`
 	DisableAnalytics  bool              `json:"disable_analytics,omitempty"`
 	MobileSyncEnabled *bool             `json:"mobile_sync_enabled,omitempty"`
 	// MobileSyncNetwork selects the URL embedded in the pairing QR code:
