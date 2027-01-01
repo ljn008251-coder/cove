@@ -109,13 +109,14 @@ func TestAgentQuotaPopover(t *testing.T) {
 }
 
 func TestDSHQuotaLocalization(t *testing.T) {
-	for _, tc := range []struct {
+	locales := []struct {
 		locale, shortcut, prefix, unavailable string
 		dark                                  bool
 	}{
 		{"zh-Hans", "Agent 额度", "余额：", "余额不可用", true},
 		{"en", "Agent usage", "Balance: ", "Balance unavailable", false},
-	} {
+	}
+	for _, tc := range locales {
 		t.Run(tc.locale, func(t *testing.T) {
 			app, tester := newHeadlessApp(tc.dark, tc.locale)
 			t.Cleanup(app.Close)
@@ -142,9 +143,14 @@ func TestDSHQuotaLocalization(t *testing.T) {
 			tester.Key(0, ui.KeyEscape)
 			app.SettingsSection = settingsSecAgents
 			app.OpenSettings()
-			tester.Frame()
-			if !tester.HasExactText(tc.unavailable) {
-				t.Error("settings missing localized balance status")
+			// A language change must relabel the cached reading without another probe.
+			for _, lang := range locales {
+				tester.SetLocale(lang.locale)
+				app.Sync()
+				tester.Frame()
+				if !tester.HasExactText(lang.unavailable) {
+					t.Errorf("settings missing %q after switching to %s", lang.unavailable, lang.locale)
+				}
 			}
 		})
 	}
