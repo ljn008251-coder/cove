@@ -1,0 +1,6 @@
+/target/
+/demo/*
+!/demo/history/
+/demo/history/*
+!/demo/history/index.json
+!/demo/history/hist-demo.json
