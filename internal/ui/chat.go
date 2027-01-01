@@ -1590,7 +1590,7 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 							}
 						case NewSessionMainRepo:
 							if repo.NonGit {
-								return a.tf("blank.placeholderFolder", map[string]any{"folder": a.workspaceName(repo)})
+								return a.t("blank.placeholderFolder")
 							}
 							return a.tf("blank.placeholderMainRepo", map[string]any{"repo": a.workspaceName(repo)})
 						case NewSessionQuick:
