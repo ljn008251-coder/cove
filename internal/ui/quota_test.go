@@ -113,7 +113,7 @@ func TestDSHQuotaLocalization(t *testing.T) {
 		locale, shortcut, prefix, unavailable string
 		dark                                  bool
 	}{
-		{"zh-Hans", "Agent 额度", "余额：", "余额暂不可用", true},
+		{"zh-Hans", "Agent 额度", "余额：", "余额不可用", true},
 		{"en", "Agent usage", "Balance: ", "Balance unavailable", false},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
