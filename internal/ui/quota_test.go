@@ -108,6 +108,48 @@ func TestAgentQuotaPopover(t *testing.T) {
 	}
 }
 
+func TestDSHQuotaLocalization(t *testing.T) {
+	for _, tc := range []struct {
+		locale, shortcut, prefix, unavailable string
+		dark                                  bool
+	}{
+		{"zh-Hans", "Agent 额度", "余额：", "余额暂不可用", true},
+		{"en", "Agent usage", "Balance: ", "Balance unavailable", false},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			app, tester := newHeadlessApp(tc.dark, tc.locale)
+			t.Cleanup(app.Close)
+			app.CLIStatus = map[agent.Provider]agent.CLIStatus{agent.ProviderDSH: {Installed: true}}
+			app.quota.tracked = map[Provider]bool{ProviderDSH: true}
+			entry := &quotaEntry{reading: agent.Quota{Balances: []string{"12.34 CNY", "5.00 USD"}}}
+			app.quota.entries = map[Provider]*quotaEntry{ProviderDSH: entry}
+			app.Sync()
+			tester.Frame()
+			if err := tester.Click(tc.shortcut); err != nil {
+				t.Fatal(err)
+			}
+			for _, amount := range entry.reading.Balances {
+				if !tester.HasExactText(tc.prefix + amount) {
+					t.Errorf("missing localized balance %q", tc.prefix+amount)
+				}
+			}
+			entry.reading = agent.Quota{BalanceUnavailable: true}
+			app.markSettings()
+			tester.Frame()
+			if !tester.HasExactText(tc.unavailable) || tester.HasText("12.34 CNY") {
+				t.Error("balance did not update to the localized unavailable state")
+			}
+			tester.Key(0, ui.KeyEscape)
+			app.SettingsSection = settingsSecAgents
+			app.OpenSettings()
+			tester.Frame()
+			if !tester.HasExactText(tc.unavailable) {
+				t.Error("settings missing localized balance status")
+			}
+		})
+	}
+}
+
 func TestAgentQuotaPopoverEmpty(t *testing.T) {
 	app, tester := newHeadlessApp(false, "en")
 	t.Cleanup(app.Close)
