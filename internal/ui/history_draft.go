@@ -108,7 +108,7 @@ func (tab *ChatTab) bindHistoryRepo(repo Repo) {
 
 func (a *App) resolveHistoryRepo(tab *ChatTab) bool {
 	if tab.history == nil {
-		return true
+		return tab.NewRepoIdx >= 0
 	}
 	target := tab.history.target
 	for i, r := range a.Repos {

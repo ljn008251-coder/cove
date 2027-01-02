@@ -1323,7 +1323,10 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 		if !hasRepos {
 			effectiveMode = NewSessionQuick
 		} else {
-			if !a.resolveHistoryRepo(tab) && effectiveMode != NewSessionQuick {
+			if !a.resolveHistoryRepo(tab) {
+				if effectiveMode == NewSessionQuick {
+					return true, NewSessionQuick, Repo{NonGit: true}, ""
+				}
 				return true, NewSessionMainRepo, Repo{NonGit: true, Name: a.t("sidebar.addRepoTitle")}, ""
 			}
 			repo = a.Repos[tab.NewRepoIdx%len(a.Repos)]
@@ -1676,7 +1679,7 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 					if selectedEffort == "" {
 						selectedEffort = a.defaultEffortFor(model.Provider)
 					}
-					ready := a.agentModelReady(model.Provider, selectedModelID)
+					ready := a.agentModelReady(model.Provider, selectedModelID) && (tab.history == nil || a.canSelectAgent(model.Provider))
 					if !ready {
 						ui.Text(a.t("settings.agents.zcodeModelUnavailable")).Style(style.FontSize(12), style.TextColor(pal.Warning))
 					}

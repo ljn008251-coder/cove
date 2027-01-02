@@ -141,3 +141,88 @@ func TestHistoryDraftAfterAddingFolder(t *testing.T) {
 		})
 	}
 }
+
+func TestBlankDraftAfterRemovingRepo(t *testing.T) {
+	for _, removeTarget := range []bool{false, true} {
+		a := NewApp()
+		a.DisableLiveTerminal()
+		a.PrepareLiveWorkspace()
+		defer a.Close()
+		a.registerRealRepo(historyDirectory(t.TempDir()))
+		original := a.registerRealRepo(historyDirectory(t.TempDir()))
+		tab := a.activeTab()
+		tab.NewSessionMode = NewSessionMainRepo
+		tab.NewRepoIdx = 0
+		tab.NewPrompt = "change in A"
+		tt := ui.NewTester(a.View, 1320, 840)
+		tt.SetLocale("en")
+		tt.Frame()
+		extra := historyDirectory(t.TempDir())
+		a.runOnUI(func() { a.handlePickedDirectory(extra) })
+		tt.Frame()
+		a.runOnUI(func() {
+			p := a.focusedPane()
+			a.closeTab(p, p.ActiveTab)
+			a.removeRepo(a.Repos[0].ID)
+			if removeTarget {
+				a.removeRepo(original.ID)
+			}
+		})
+		tt.Frame()
+		if a.activeTab() != tab {
+			t.Fatal("wrong tab")
+		}
+		if err := tt.Focus(a.t("blank.placeholder")); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if removeTarget {
+			if len(a.Threads) != 0 || tab.NewPrompt != "change in A" {
+				t.Error("removed target redirected draft")
+			}
+		} else if len(a.Threads) != 1 || a.Threads[0].WorktreePath != original.Path {
+			t.Error("draft did not launch in A")
+		}
+	}
+}
+
+func TestHistoryDraftRequiresExplicitAgentChange(t *testing.T) {
+	a := NewApp()
+	a.DisableLiveTerminal()
+	a.PrepareLiveWorkspace()
+	defer a.Close()
+	a.EnabledAgents = map[Provider]bool{ProviderOpenCode: true, ProviderCodex: true}
+	a.LastProvider = ProviderCodex
+	tt := ui.NewTester(a.View, 1320, 840)
+	tt.SetLocale("en")
+	target := historyDirectory(t.TempDir())
+	a.runOnUI(func() {
+		a.openHistoryRequest(target, historyDraft{Draft: "sample excerpt", SourceID: "fake", Provider: ProviderOpenCode})
+	})
+	tt.Frame()
+	tab := a.activeTab()
+	if tab.NewProvider != ProviderOpenCode {
+		t.Fatal("wrong initial agent")
+	}
+	a.runOnUI(func() { a.EnabledAgents[ProviderOpenCode] = false; a.markChat() })
+	tt.Frame()
+	if err := tt.Focus(a.t("blank.placeholder")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if len(a.Threads) != 0 || tab.NewPrompt != "sample excerpt" || tab.NewProvider != ProviderOpenCode {
+		t.Fatal("disabled agent redirected history draft")
+	}
+	a.openModelPicker(a.focusedPane(), tab, true, tab.NewProvider, target.Root, ui.Rect{})
+	tt.Frame()
+	if a.ModelPicker.Provider != ProviderCodex {
+		t.Fatal("available agent missing from picker")
+	}
+	a.applyPickedModel(ProviderCodex, "sample-model", "")
+	a.createThreadInTab(a.focusedPane(), tab)
+	if len(a.Threads) != 1 || a.Threads[0].Provider != ProviderCodex {
+		t.Fatal("explicit switch failed")
+	}
+}

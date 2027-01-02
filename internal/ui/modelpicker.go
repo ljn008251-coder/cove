@@ -127,6 +127,10 @@ func (a *App) syncBlankAgent(tab *ChatTab) modelOption {
 			return opt
 		}
 	}
+	// History excerpts must never follow an automatic provider fallback.
+	if tab.history != nil && tab.NewProvider != "" {
+		return modelOption{Provider: tab.NewProvider}
+	}
 	opt := a.preferredAgent(agents)
 	if opt.Provider != tab.NewProvider {
 		// Model IDs and permission modes belong to the selected provider.
@@ -769,6 +773,9 @@ func (a *App) openModelPicker(pane *ChatPane, tab *ChatTab, isBlank bool, curPro
 	a.closeTabContextMenu()
 	a.closeQuotaPopover()
 	a.SimplePicker.Open = false
+	if isBlank && tab.history != nil && !a.canSelectAgent(curProv) {
+		curProv = a.preferredAgent(a.selectableAgents()).Provider
+	}
 	a.ModelPicker = ModelPickerState{
 		Open:       true,
 		PaneID:     pane.ID,

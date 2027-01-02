@@ -3690,8 +3690,13 @@ func (a *App) startThreadInTab(pane *ChatPane, tab *ChatTab) {
 	}
 	// A saved, explicitly selected ZCode model must never fall through to
 	// another agent because its current account was not verified.
-	if tab.NewProvider == ProviderZCode && !a.agentModelReady(ProviderZCode, firstNonEmpty(tab.NewModelID, a.defaultModelIDFor(ProviderZCode))) {
+	if (tab.history != nil && !a.canSelectAgent(tab.NewProvider)) ||
+		(tab.NewProvider == ProviderZCode && !a.agentModelReady(ProviderZCode, firstNonEmpty(tab.NewModelID, a.defaultModelIDFor(ProviderZCode)))) {
 		a.toast(a.t("settings.agents.zcodeModelUnavailable"))
+		return
+	}
+	if tab.NewSessionMode != NewSessionQuick && tab.NewRepoIdx < 0 {
+		a.toast(a.t("history.directory"))
 		return
 	}
 	model := a.syncBlankAgent(tab)
@@ -4675,6 +4680,20 @@ func (a *App) removeRepo(repoID string) {
 	a.Threads = slices.DeleteFunc(a.Threads, func(x *Thread) bool { return x.RepoID == repoID })
 	for _, tid := range removedIDs {
 		a.removeThreadFromTabs(tid)
+	}
+	removed := a.repoIndexByID(repoID)
+	for _, pane := range a.Panes {
+		for _, tab := range pane.Tabs {
+			if tab.ThreadID != "" || tab.HostURL != "" || tab.NewRepoIdx < removed {
+				continue
+			}
+			if tab.NewRepoIdx == removed && tab.NewSessionMode != NewSessionQuick {
+				// Require an explicit selection instead of redirecting the draft.
+				tab.NewRepoIdx = -1
+			} else if tab.NewRepoIdx > removed {
+				tab.NewRepoIdx--
+			}
+		}
 	}
 	a.Repos = removeRepoByID(a.Repos, repoID)
 	a.cleanupRepoState(repoID)

@@ -840,7 +840,7 @@ func (a *App) registerRealRepo(info git.RepoInfo) Repo {
 	if len(a.Repos) > 0 {
 		for _, pane := range a.Panes {
 			for _, tab := range pane.Tabs {
-				if tab.ThreadID == "" && tab.HostURL == "" {
+				if tab.ThreadID == "" && tab.HostURL == "" && tab.NewRepoIdx >= 0 {
 					tab.NewRepoIdx++
 				}
 			}
