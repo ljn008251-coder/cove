@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"cove/internal/agent"
 	"cove/internal/config"
 
 	"github.com/egoist/mygo/ui"
@@ -147,6 +148,73 @@ func TestArchiveBrowser(t *testing.T) {
 		tab := a.activeTab()
 		if tab.ThreadID != "" || tab.history == nil || tab.history.sourceID != th.ID || original.NewPrompt != "keep this" || !strings.Contains(tab.NewPrompt, "Linux") || len(a.Threads) != 2 {
 			t.Fatal("lost draft or submitted automatically")
+		}
+	}
+}
+
+func TestArchivePinnedOrder(t *testing.T) {
+	for _, mode := range []int{archiveRecent, archiveBrief} {
+		items := []archiveItem{
+			{id: "old", title: "topic old", activity: time.Unix(1, 0), pinned: true},
+			{id: "new", title: "topic", activity: time.Unix(4, 0)},
+			{id: "middle", title: "topic middle", activity: time.Unix(3, 0), pinned: true},
+			{id: "other", title: "topic other", activity: time.Unix(2, 0)},
+		}
+		check := func(query, want string) {
+			t.Helper()
+			var ids []string
+			for _, row := range archiveResults(t.Context(), items, mode, query, nil) {
+				ids = append(ids, row.id)
+			}
+			if got := strings.Join(ids, ","); got != want {
+				t.Errorf("mode %d, query %q: got %s, want %s", mode, query, got, want)
+			}
+		}
+		check("  ", "middle,old,new,other")
+		check("topic", "new,middle,other,old")
+		items[0].pinned, items[2].pinned = false, false
+		check("", "new,middle,other,old")
+	}
+}
+
+func TestArchiveLiveReader(t *testing.T) {
+	for _, raw := range []bool{true, false} {
+		for _, theme := range []int{1, 2} {
+			t.Run(fmt.Sprintf("raw=%t/theme=%d", raw, theme), func(t *testing.T) {
+				a := NewApp()
+				a.DisableLiveTerminal()
+				a.PrepareLiveWorkspace()
+				defer a.Close()
+				a.ThemeMode = theme
+				a.LocaleOverride = "en"
+				msg := &Message{ID: "reply", Text: "First", ThinkingLive: true}
+				th := &Thread{ID: "live", Title: "Streaming reply", Provider: ProviderCodex, Workspace: WorkspaceQuick, Status: StatusRunning, Messages: []*Message{msg}}
+				a.Threads = []*Thread{th}
+				tt := ui.NewTester(a.View, 1200, 800)
+				tt.SetLocale("en")
+				a.runOnUI(func() { a.archive.open.Set(true); a.archive.selected.Set(th.ID); a.archive.raw.Set(raw) })
+				tt.Frame()
+				tt.Frame()
+				if !tt.HasExactText("First") {
+					t.Fatalf("initial message missing %v", tt.Texts())
+				}
+				a.postOnUI(func() { a.applyAgentEvent(th, msg, agent.Event{Kind: agent.EventText, Text: " second"}, nil, false) })
+				tt.Frame()
+				tt.Advance(100 * time.Millisecond)
+				tt.Frame()
+				if !tt.HasExactText("First second") {
+					t.Errorf("streaming text stale, message=%q", msg.Text)
+				}
+				a.postOnUI(func() {
+					a.applyAgentEvent(th, msg, agent.Event{Kind: agent.EventText, Text: " third"}, nil, false)
+					a.applyAgentEvent(th, msg, agent.Event{Kind: agent.EventDone}, nil, false)
+				})
+				tt.Frame()
+				tt.Frame()
+				if msg.ThinkingLive || !tt.HasExactText("First second third") {
+					t.Errorf("completed text stale, message=%q", msg.Text)
+				}
+			})
 		}
 	}
 }

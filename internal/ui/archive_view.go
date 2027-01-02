@@ -211,12 +211,16 @@ func (a *App) renderArchiveReader(p components.Palette, id string) {
 							role = a.t("chat.you")
 						}
 						ui.Text(role).Style(s.FontSize(12), s.TextColor(p.TextSecondary), s.FontWeight(components.WeightMedium))
-						if raw {
-							ui.Text(m.Text).Style(s.Width(s.Fill), s.TextColor(p.Text), s.FontSize(13))
-						} else {
-							opts := &markdown.Options{Theme: a.UserMDOpts.Theme, OnLink: func(dest string) { a.openMarkdownLinkFrom(a.focusedPane(), th, dest) }}
-							markdown.View(formatMarkdownLinks(m.Text, archiveDir(th), false), opts)
-						}
+						ui.Dynamic(func() {
+							text := m.ensureTextSig().Get()
+							done := m.ensureDoneSig().Get()
+							if raw {
+								ui.Text(text).Style(s.Width(s.Fill), s.TextColor(p.Text), s.FontSize(13))
+							} else {
+								opts := &markdown.Options{Theme: a.UserMDOpts.Theme, OnLink: func(dest string) { a.openMarkdownLinkFrom(a.focusedPane(), th, dest) }}
+								markdown.View(formatMarkdownLinks(text, archiveDir(th), !done), opts)
+							}
+						})
 						for j, att := range m.Attachments {
 							if att.Path == "" {
 								continue

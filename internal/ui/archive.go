@@ -167,6 +167,12 @@ func archiveResults(ctx context.Context, items []archiveItem, mode int, query st
 		}
 	}
 	slices.SortStableFunc(hits, func(a, b archiveMatch) int {
+		if query == "" && a.item.pinned != b.item.pinned {
+			if a.item.pinned {
+				return -1
+			}
+			return 1
+		}
 		return cmp.Or(cmp.Compare(b.exactID, a.exactID), cmp.Compare(b.exactTitle, a.exactTitle), cmp.Compare(b.titleHits, a.titleHits), cmp.Compare(b.together, a.together), cmp.Compare(b.user, a.user), cmp.Compare(b.matches, a.matches), b.item.activity.Compare(a.item.activity), strings.Compare(a.item.id, b.item.id))
 	})
 	var rows []archiveRow
@@ -187,8 +193,7 @@ func archiveResults(ctx context.Context, items []archiveItem, mode int, query st
 		}
 		return rows
 	}
-	// Preserve order of first appearance. The most recently active descendant
-	// determines the order at each level, regardless of map iteration order.
+	// Preserve the first descendant's pin and activity order at each level.
 	var group func([]archiveMatch, int, string)
 	group = func(list []archiveMatch, depth int, prefix string) {
 		var order []string
