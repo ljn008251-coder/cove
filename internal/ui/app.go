@@ -313,6 +313,7 @@ type App struct {
 	openAgentTerminal      func(dir string, command []string, env []string) (*terminal.Terminal, error)
 	renderTerminalView     func(*terminal.Terminal) ui.Element
 	closeTerminalFunc      func(*terminal.Terminal)
+	archive                archiveBrowser
 	history                historyImport
 	historyChecked         map[string]bool
 	listSessions           func(context.Context, agent.Provider) ([]agent.LocalSession, error)
@@ -830,6 +831,8 @@ func (a *App) ApplyPreferences(path string, p config.Preferences) {
 				Queue:            restoreQueue(st.Queue),
 
 				HandoffSource:     st.HandoffSource,
+				PreviousSessions:  slices.Clone(st.PreviousSessions),
+				HistoryPinned:     st.HistoryPinned,
 				HandoffGoal:       st.HandoffGoal,
 				ContextWindowID:   st.ContextWindowID,
 				ExternalSource:    st.ExternalSource,
@@ -1473,6 +1476,8 @@ func (a *App) savePreferencesAfter(onSaved func(error)) {
 			ReviewNotes:      slices.Clone(th.ReviewNotes),
 
 			HandoffSource:     th.HandoffSource,
+			PreviousSessions:  slices.Clone(th.PreviousSessions),
+			HistoryPinned:     th.HistoryPinned,
 			HandoffGoal:       th.HandoffGoal,
 			ContextWindowID:   th.ContextWindowID,
 			ExternalSource:    th.ExternalSource,
@@ -1811,7 +1816,12 @@ func (a *App) toast(msg string) {
 }
 
 func (a *App) t(key string) string {
-	return i18n.T(a.lang(), key)
+	label := i18n.T(a.lang(), key)
+	switch key {
+	case "settings.appearance.fontSizeDesc", "bots.toggleInspector", "chat.hideTray":
+		return desktopKeyLabel(label)
+	}
+	return label
 }
 
 func (a *App) tf(key string, args map[string]any) string {
@@ -3680,6 +3690,17 @@ func (a *App) hasOnlyDemoRepos() bool {
 }
 
 func (a *App) createThreadInTab(pane *ChatPane, tab *ChatTab) {
+	if tab.summarizingHistory() {
+		return
+	}
+	if tab.history != nil && tab.NewSessionMode != NewSessionQuick {
+		a.sendHistoryDraft(pane, tab)
+		return
+	}
+	a.startThreadInTab(pane, tab)
+}
+
+func (a *App) startThreadInTab(pane *ChatPane, tab *ChatTab) {
 	prompt := strings.TrimSpace(tab.NewPrompt)
 	atts := cloneAttachments(tab.Attachments)
 	if prompt == "" && len(atts) == 0 {
@@ -3688,8 +3709,13 @@ func (a *App) createThreadInTab(pane *ChatPane, tab *ChatTab) {
 	}
 	// A saved, explicitly selected ZCode model must never fall through to
 	// another agent because its current account was not verified.
-	if tab.NewProvider == ProviderZCode && !a.agentModelReady(ProviderZCode, firstNonEmpty(tab.NewModelID, a.defaultModelIDFor(ProviderZCode))) {
+	if (tab.history != nil && !a.canSelectAgent(tab.NewProvider)) ||
+		(tab.NewProvider == ProviderZCode && !a.agentModelReady(ProviderZCode, firstNonEmpty(tab.NewModelID, a.defaultModelIDFor(ProviderZCode)))) {
 		a.toast(a.t("settings.agents.zcodeModelUnavailable"))
+		return
+	}
+	if tab.NewSessionMode != NewSessionQuick && tab.NewRepoIdx < 0 {
+		a.toast(a.t("history.directory"))
 		return
 	}
 	model := a.syncBlankAgent(tab)
@@ -4680,6 +4706,20 @@ func (a *App) removeRepo(repoID string) {
 	a.Threads = slices.DeleteFunc(a.Threads, func(x *Thread) bool { return x.RepoID == repoID })
 	for _, tid := range removedIDs {
 		a.removeThreadFromTabs(tid)
+	}
+	removed := a.repoIndexByID(repoID)
+	for _, pane := range a.Panes {
+		for _, tab := range pane.Tabs {
+			if tab.ThreadID != "" || tab.HostURL != "" || tab.NewRepoIdx < removed {
+				continue
+			}
+			if tab.NewRepoIdx == removed && tab.NewSessionMode != NewSessionQuick {
+				// Require an explicit selection instead of redirecting the draft.
+				tab.NewRepoIdx = -1
+			} else if tab.NewRepoIdx > removed {
+				tab.NewRepoIdx--
+			}
+		}
 	}
 	a.Repos = removeRepoByID(a.Repos, repoID)
 	a.cleanupRepoState(repoID)
