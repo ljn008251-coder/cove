@@ -173,6 +173,8 @@ type SavedThread struct {
 	ID               string            `json:"id"`
 	RepoID           string            `json:"repo_id,omitempty"`
 	Title            string            `json:"title"`
+	CreatedAt        time.Time         `json:"created_at,omitzero"`
+	FirstPromptLabel string            `json:"first_prompt_label,omitempty"`
 	PromptTitle      bool              `json:"prompt_title,omitempty"` // Title was derived from the original prompt, which may no longer be saved.
 	CustomTitle      string            `json:"custom_title,omitempty"`
 	Branch           string            `json:"branch,omitempty"`

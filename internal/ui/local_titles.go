@@ -79,8 +79,13 @@ func (a *App) refreshLocalTitle(t *Thread) {
 	if first == "" || (t.Title != "" && t.Title != t.localTitleBase && t.Title != t.Branch && t.Title != promptTitle(first)) {
 		return
 	}
+	// The saved tail can start mid-conversation. Keep only the filtered
+	// label of the original prompt, never the full request.
+	if t.localTitleBase == "" || t.Title != t.localTitleBase {
+		t.firstPromptLabel, _ = titleCandidate(first)
+	}
 	t.localTitleBase = t.Title
-	t.localTitle, _ = titleCandidate(first)
+	t.localTitle = t.firstPromptLabel
 	for i := len(t.Messages) - 1; i >= 0 && len(prompts) < cap(prompts); i-- {
 		m := t.Messages[i]
 		if m != nil && m.IsUser && m.HandoffFrom == "" && m.HandoffTo == "" && m.Text != "" {
@@ -92,6 +97,16 @@ func (a *App) refreshLocalTitle(t *Thread) {
 			t.localTitle = name
 		}
 	}
+}
+
+func (t *Thread) creationTime() time.Time {
+	if !t.createdAt.IsZero() {
+		return t.createdAt
+	}
+	if len(t.Messages) > 0 && t.Messages[0] != nil && !t.Messages[0].CreatedAt.IsZero() {
+		return t.Messages[0].CreatedAt
+	}
+	return t.StartedAt
 }
 
 // Number the entire workspace before searching, pinning or folding rows.
@@ -109,19 +124,13 @@ func (a *App) sidebarNumbers() map[*Thread]string {
 			groups[k] = append(groups[k], th)
 		}
 	}
-	created := func(t *Thread) time.Time {
-		if len(t.Messages) > 0 && t.Messages[0] != nil && !t.Messages[0].CreatedAt.IsZero() {
-			return t.Messages[0].CreatedAt
-		}
-		return t.StartedAt
-	}
 	prefix := map[*Thread]string{}
 	for _, threads := range groups {
 		if len(threads) < 2 {
 			continue
 		}
 		slices.SortFunc(threads, func(a, b *Thread) int {
-			if n := created(a).Compare(created(b)); n != 0 {
+			if n := a.creationTime().Compare(b.creationTime()); n != 0 {
 				return n
 			}
 			return strings.Compare(a.ID, b.ID)

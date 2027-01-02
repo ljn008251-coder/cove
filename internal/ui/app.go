@@ -800,6 +800,7 @@ func (a *App) ApplyPreferences(path string, p config.Preferences) {
 			seenThreadIDs[thID] = true
 			th := &Thread{
 				ID:               thID,
+				createdAt:        st.CreatedAt,
 				RepoID:           st.RepoID,
 				Title:            st.Title,
 				CustomTitle:      st.CustomTitle,
@@ -838,6 +839,7 @@ func (a *App) ApplyPreferences(path string, p config.Preferences) {
 			}
 			if st.PromptTitle {
 				th.localTitleBase = st.Title
+				th.firstPromptLabel = st.FirstPromptLabel
 			}
 			if st.TUIStartedAt != "" {
 				if ts, err := time.Parse(time.RFC3339Nano, st.TUIStartedAt); err == nil {
@@ -1444,6 +1446,8 @@ func (a *App) savePreferencesAfter(onSaved func(error)) {
 			RepoID:           th.RepoID,
 			Title:            th.Title,
 			PromptTitle:      th.Title != "" && th.Title == th.localTitleBase,
+			FirstPromptLabel: th.firstPromptLabel,
+			CreatedAt:        th.creationTime(),
 			CustomTitle:      th.CustomTitle,
 			Branch:           th.Branch,
 			BaseBranch:       th.BaseBranch,

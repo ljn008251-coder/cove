@@ -112,6 +112,7 @@ func TestLocalTitleNumbersFollowAgentRename(t *testing.T) {
 		first := &Thread{ID: "one", Title: "TwinTitle", Workspace: WorkspaceQuick, Provider: ProviderCodex, Status: StatusReady, StartedAt: time.Unix(1, 0)}
 		second := &Thread{ID: "two", Title: "TwinTitle", Workspace: WorkspaceQuick, Provider: ProviderCodex, Status: StatusReady, StartedAt: time.Unix(2, 0)}
 		a.Threads = []*Thread{first, second}
+		a.openThreadInPane(a.focusedPane(), second.ID)
 		tt := ui.NewTester(a.View, 1320, 840)
 		tt.SetLocale("en")
 		tt.Frame()
@@ -126,7 +127,11 @@ func TestLocalTitleNumbersFollowAgentRename(t *testing.T) {
 			tt.Frame()
 			tt.Frame()
 		}
-		rename("NewTopic")
+		tt.Advance(300 * time.Millisecond)
+		clickDuringOutput(t, tt, "01 · TwinTitle", func() { rename("NewTopic") })
+		if a.activeThread() != first {
+			t.Error("session click lost during peer rename")
+		}
 		if !tt.HasExactText("TwinTitle") || !tt.HasExactText("NewTopic") || tt.HasExactText("01 · TwinTitle") || tt.HasExactText("02 · NewTopic") {
 			t.Error("numbers did not clear on rename")
 		}
@@ -144,20 +149,23 @@ func TestLocalTitleTruncatedSessionRestore(t *testing.T) {
 	a := NewApp()
 	a.DisableLiveTerminal()
 	a.ApplyPreferences(path, prefs)
-	for _, id := range []string{"prompt", "agent", "manual"} {
+	for _, id := range []string{"prompt", "agent", "manual", "original"} {
 		th := &Thread{ID: id, Title: "Please fix example", Workspace: WorkspaceQuick, Provider: ProviderCodex, Status: StatusReady}
 		for i := 0; i < 31; i++ {
 			prompt := "continue"
 			if i == 0 {
 				prompt = th.Title
 			}
-			if i == 30 {
+			if i == 1 {
+				prompt = "why is this slow"
+			}
+			if i == 30 && id != "original" {
 				prompt = "new task: refactor sample"
 			}
-			th.Messages = append(th.Messages, &Message{ID: fmt.Sprint("u", i), IsUser: true, Text: prompt}, &Message{ID: fmt.Sprint("a", i), Text: "OK"})
+			th.Messages = append(th.Messages, &Message{ID: fmt.Sprint("u", i), IsUser: true, Text: prompt, CreatedAt: time.Unix(int64(10*i+1), 0)}, &Message{ID: fmt.Sprint("a", i), Text: "OK"})
 		}
 		a.refreshLocalTitle(th)
-		if th.displayTitle() != "refactor sample" {
+		if id != "original" && th.displayTitle() != "refactor sample" {
 			t.Fatal(th.displayTitle())
 		}
 		if id == "agent" {
@@ -167,6 +175,11 @@ func TestLocalTitleTruncatedSessionRestore(t *testing.T) {
 			th.CustomTitle = "Pinned name"
 		}
 		a.Threads = append(a.Threads, th)
+	}
+	peer := &Thread{ID: "peer", CustomTitle: "Pinned name", Workspace: WorkspaceQuick, Provider: ProviderCodex, Status: StatusReady, Messages: []*Message{{ID: "p", Text: "sample", IsUser: true, CreatedAt: time.Unix(5, 0)}}}
+	a.Threads = append(a.Threads, peer)
+	if a.sidebarNumbers()[peer] != "02 · " {
+		t.Fatal("unexpected initial order")
 	}
 	a.savePreferences()
 	a.Close()
@@ -178,7 +191,10 @@ func TestLocalTitleTruncatedSessionRestore(t *testing.T) {
 	b.DisableLiveTerminal()
 	defer b.Close()
 	b.ApplyPreferences(path, saved)
-	for id, want := range map[string]string{"prompt": "refactor sample", "agent": "Agent choice", "manual": "Pinned name"} {
+	if b.sidebarNumbers()[b.threadByID("peer")] != "02 · " {
+		t.Error("duplicate order changed on restore")
+	}
+	for id, want := range map[string]string{"original": "fix example", "prompt": "refactor sample", "agent": "Agent choice", "manual": "Pinned name"} {
 		th := b.threadByID(id)
 		if th == nil || len(th.Messages) != 60 {
 			t.Fatalf("missing truncated transcript for %s", id)

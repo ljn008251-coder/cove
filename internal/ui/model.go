@@ -501,6 +501,8 @@ type Thread struct {
 	CustomTitle            string
 	localTitle             string
 	localTitleBase         string
+	firstPromptLabel       string
+	createdAt              time.Time
 	Branch                 string
 	BaseBranch             string
 	WorktreePath           string
