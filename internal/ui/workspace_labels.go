@@ -45,6 +45,8 @@ func (a *App) workspaceLabels() map[string]string {
 		if t == nil {
 			continue
 		}
+		// An agent can rename a session without invalidating the whole sidebar.
+		trackRev(&th.sessionRev)
 		title := strings.TrimSpace(th.displayTitle())
 		if title == "" || workspaceUUID.MatchString(title) || (th.CustomTitle == "" && title == th.Branch) {
 			title = ""

@@ -1,6 +1,8 @@
 package coveui
 
 import (
+	"cove/internal/agent"
+	"github.com/egoist/mygo/ui"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -75,5 +77,40 @@ func TestWorkspaceLabelsFallback(t *testing.T) {
 	app.Threads[0].Title = strings.Repeat("界", 26)
 	if got := app.workspaceName(r); got != strings.Repeat("界", 24)+"…" {
 		t.Fatalf("Unicode: %q", got)
+	}
+}
+
+func TestWorkspaceLabelsFollowAgentRename(t *testing.T) {
+	for _, theme := range []int{1, 2} {
+		a := NewApp()
+		a.DisableLiveTerminal()
+		a.PrepareLiveWorkspace()
+		defer a.Close()
+		a.ThemeMode = theme
+		const id = "00000000-0000-4000-8000-000000000001"
+		r := Repo{ID: "project", Path: filepath.Join(t.TempDir(), id), Name: id, NonGit: true}
+		a.Repos = []Repo{r}
+		th := &Thread{ID: "session", Title: "OldTopic", Provider: ProviderCodex, RepoID: r.ID, WorktreePath: r.Path, Workspace: WorkspaceMainRepo, Status: StatusReady}
+		a.Threads = []*Thread{th}
+		a.openThreadInPane(a.focusedPane(), th.ID)
+		tt := ui.NewTester(a.View, 1320, 840)
+		tt.SetLocale("en")
+		tt.Frame()
+		if !tt.HasExactText("OldTopic") {
+			t.Fatal("missing initial workspace")
+		}
+		a.postOnUI(func() {
+			a.applyAgentEvent(th, &Message{}, agent.Event{Kind: agent.EventSessionInfo, SessionTitle: "NewTopic"}, nil, false)
+		})
+		tt.Frame()
+		tt.Frame()
+		for _, text := range tt.Texts() {
+			if strings.Contains(text, "OldTopic") {
+				t.Errorf("stale workspace label %q", text)
+			}
+		}
+		if !tt.HasExactText("NewTopic") || a.workspaceName(r) != "NewTopic" {
+			t.Fatal("missing new workspace title")
+		}
 	}
 }
