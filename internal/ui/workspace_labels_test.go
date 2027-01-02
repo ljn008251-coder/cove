@@ -1,14 +1,14 @@
 package coveui
 
 import (
-	"cove/internal/agent"
-	"github.com/egoist/mygo/ui"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
-	"cove/internal/components"
+	"cove/internal/agent"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestWorkspaceLabels(t *testing.T) {
@@ -39,11 +39,11 @@ func TestWorkspaceLabels(t *testing.T) {
 		t.Fatalf("renaming should resolve a collision: %v", labels)
 	}
 	first.Title = "修复导出"
-	rows, snap := app.buildSidebarRows(components.NewPalette(false))
+	rows, snap := app.buildSidebarRows(app.workspaceLabels())
 	if !slices.ContainsFunc(rows, func(row sidebarRow) bool {
-		return row.kind == sidebarRowRepo && row.repoID == "a" && row.repoName == first.Title
+		return row.kind == sidebarRowRepo && row.repoID == "a" && row.repoName == uuidA
 	}) || snap.reposByID["a"].Name != first.Title {
-		t.Fatal("snapshot should follow the session title")
+		t.Fatal("only the display name should follow the session title")
 	}
 	if app.Repos[3].Name != uuidA || first.CustomTitle != "" || second.Title != "Export" {
 		t.Fatal("the display pass changed stored data")
@@ -99,9 +99,14 @@ func TestWorkspaceLabelsFollowAgentRename(t *testing.T) {
 		if !tt.HasExactText("OldTopic") {
 			t.Fatal("missing initial workspace")
 		}
-		a.postOnUI(func() {
+		tt.Advance(300 * time.Millisecond)
+		clickDuringOutput(t, tt, "OldTopic", func() {
 			a.applyAgentEvent(th, &Message{}, agent.Event{Kind: agent.EventSessionInfo, SessionTitle: "NewTopic"}, nil, false)
+			tt.Frame()
 		})
+		if !a.RepoCollapsed[r.ID] {
+			t.Error("workspace click lost during rename")
+		}
 		tt.Frame()
 		tt.Frame()
 		for _, text := range tt.Texts() {
