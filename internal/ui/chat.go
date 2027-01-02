@@ -1323,6 +1323,9 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 		if !hasRepos {
 			effectiveMode = NewSessionQuick
 		} else {
+			if !a.resolveHistoryRepo(tab) && effectiveMode != NewSessionQuick {
+				return true, NewSessionMainRepo, Repo{NonGit: true, Name: a.t("sidebar.addRepoTitle")}, ""
+			}
 			repo = a.Repos[tab.NewRepoIdx%len(a.Repos)]
 			if !repo.supportsWorktrees() {
 				if effectiveMode != NewSessionQuick {
@@ -1338,7 +1341,8 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 					bases := a.repoBranches(repo)
 					base = bases[tab.NewBranchIdx%len(bases)]
 				}
-				if effectiveMode == NewSessionExistingWorktree {
+				// Only explicit picker actions may replace a history worktree.
+				if effectiveMode == NewSessionExistingWorktree && tab.history == nil {
 					a.syncExistingWorktreeTarget(tab, repo)
 				}
 			}

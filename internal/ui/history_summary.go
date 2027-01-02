@@ -22,6 +22,8 @@ type summaryModel struct {
 
 type historySummary struct {
 	sourceID         string
+	target           historyTarget
+	checking         bool
 	model            summaryModel
 	follow, picking  bool
 	cancel           context.CancelFunc

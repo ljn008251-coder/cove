@@ -3674,6 +3674,14 @@ func (a *App) createThreadInTab(pane *ChatPane, tab *ChatTab) {
 	if tab.summarizingHistory() {
 		return
 	}
+	if tab.history != nil && tab.NewSessionMode != NewSessionQuick {
+		a.sendHistoryDraft(pane, tab)
+		return
+	}
+	a.startThreadInTab(pane, tab)
+}
+
+func (a *App) startThreadInTab(pane *ChatPane, tab *ChatTab) {
 	prompt := strings.TrimSpace(tab.NewPrompt)
 	atts := cloneAttachments(tab.Attachments)
 	if prompt == "" && len(atts) == 0 {

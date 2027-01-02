@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -73,6 +74,7 @@ func (a *App) openHistoryRequest(info git.RepoInfo, req historyDraft) {
 		}
 		if sameWorktreePath(repo.Path, info.Root) {
 			tab.NewRepoIdx, tab.NewSessionMode = i, NewSessionMainRepo
+			tab.bindHistoryRepo(repo)
 			return
 		}
 		for _, wt := range a.existingWorktreesForRepo(repo.ID) {
@@ -80,23 +82,110 @@ func (a *App) openHistoryRequest(info git.RepoInfo, req historyDraft) {
 				tab.NewRepoIdx, tab.NewSessionMode = i, NewSessionExistingWorktree
 				tab.TargetRepoID, tab.TargetWorktreePath = repo.ID, wt.WorktreePath
 				tab.TargetBranch, tab.TargetBaseBranch = wt.Branch, wt.BaseBranch
+				tab.bindHistoryRepo(repo)
 				return
-			}
-		}
-	}
-	// registerRealRepo prepends. Keep all other unsubmitted drafts bound to
-	// their original directories, including ones in other split panes.
-	if len(a.Repos) > 0 {
-		for _, pane := range a.Panes {
-			for _, other := range pane.Tabs {
-				if other != tab && other.ThreadID == "" && other.HostURL == "" {
-					other.NewRepoIdx++
-				}
 			}
 		}
 	}
 	repo := a.registerRealRepo(info)
 	tab.NewSessionMode = NewSessionMainRepo
 	tab.NewRepoIdx = a.repoIndexByID(repo.ID)
+	tab.bindHistoryRepo(repo)
 	a.savePreferences()
+}
+
+// NewRepoIdx is a picker position, not a stable launch target. Only opening
+// a draft or explicitly selecting a repository changes this binding.
+type historyTarget struct {
+	repoID, root string
+}
+
+func (tab *ChatTab) bindHistoryRepo(repo Repo) {
+	if h := tab.history; h != nil {
+		h.target = historyTarget{repo.ID, repo.Path}
+	}
+}
+
+func (a *App) resolveHistoryRepo(tab *ChatTab) bool {
+	if tab.history == nil {
+		return true
+	}
+	target := tab.history.target
+	for i, r := range a.Repos {
+		if !r.IsDemo && r.ID == target.repoID && sameWorktreePath(r.Path, target.root) {
+			tab.NewRepoIdx = i
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) historyLaunchDir(tab *ChatTab) string {
+	if !a.resolveHistoryRepo(tab) {
+		return ""
+	}
+	repo := a.Repos[tab.NewRepoIdx]
+	if tab.NewSessionMode == NewSessionMainRepo {
+		return expandHome(repo.Path)
+	}
+	if !repo.supportsWorktrees() {
+		return ""
+	}
+	if tab.NewSessionMode == NewSessionWorktree && tab.TargetWorktreePath == "" {
+		return expandHome(repo.Path)
+	}
+	if tab.TargetRepoID == repo.ID {
+		for _, wt := range a.existingWorktreesForRepo(repo.ID) {
+			if sameWorktreePath(wt.WorktreePath, tab.TargetWorktreePath) {
+				return expandHome(wt.WorktreePath)
+			}
+		}
+	}
+	return ""
+}
+
+// Network folders can take time to stat. Recheck the binding on the UI
+// thread after the lookup, and never send a draft edited in the meantime.
+func (a *App) sendHistoryDraft(pane *ChatPane, tab *ChatTab) {
+	h := tab.history
+	if h.checking {
+		return
+	}
+	dir := a.historyLaunchDir(tab)
+	if dir == "" {
+		a.toast(a.t("history.directory"))
+		return
+	}
+	target, prompt, mode := h.target, tab.NewPrompt, tab.NewSessionMode
+	provider, model, branch := tab.NewProvider, tab.NewModelID, tab.NewBranchIdx
+	effort, tier, permission := tab.NewEffort, tab.NewServiceTier, tab.NewMode
+	atts := cloneAttachments(tab.Attachments)
+	h.checking = true
+	finish := func(ok bool) {
+		h.checking = false
+		if tab.history != h || tab.ThreadID != "" || pane.currentTab() != tab || !slices.Contains(a.Panes, pane) ||
+			tab.summarizingHistory() || tab.NewPrompt != prompt || tab.NewSessionMode != mode || h.target != target ||
+			tab.NewProvider != provider || tab.NewModelID != model || tab.NewBranchIdx != branch ||
+			tab.NewEffort != effort || tab.NewServiceTier != tier || tab.NewMode != permission ||
+			!slices.EqualFunc(atts, tab.Attachments, func(x, y Attachment) bool { return x.ID == y.ID && x.Path == y.Path }) {
+			return
+		}
+		if !ok || a.historyLaunchDir(tab) != dir {
+			a.toast(a.t("history.directory"))
+			return
+		}
+		a.startThreadInTab(pane, tab)
+	}
+	exists := func() bool {
+		st, err := os.Stat(dir)
+		return err == nil && st.IsDir()
+	}
+	if a.Win == nil {
+		finish(exists())
+		return
+	}
+	go func() {
+		ok := exists()
+		a.runOnUI(func() { finish(ok) })
+	}()
 }

@@ -1,6 +1,7 @@
 package coveui
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -60,5 +61,83 @@ func TestHistoryDraftResolvesWorkspaces(t *testing.T) {
 		if tab := a.activeTab(); tab.NewSessionMode != NewSessionQuick || tab.TargetWorktreePath != "" || tab.NewPrompt != "editable" || len(a.Repos) != 1 || a.pendingToast == "" {
 			t.Fatalf("missing folder must not fall through to current project: %+v", tab)
 		}
+	}
+}
+
+func TestHistoryDraftAfterAddingFolder(t *testing.T) {
+	for _, action := range []string{"send", "reordered", "removed", "missing", "worktree", "replaced"} {
+		t.Run(action, func(t *testing.T) {
+			a := NewApp()
+			a.DisableLiveTerminal()
+			a.PrepareLiveWorkspace()
+			defer a.Close()
+			first, second := t.TempDir(), t.TempDir()
+			if action == "worktree" {
+				a.Repos = []Repo{{ID: "git", Path: t.TempDir(), Worktrees: []RepoWorktree{{Path: first, Branch: "feature"}, {Path: t.TempDir(), Branch: "other"}}}}
+			}
+			tt := ui.NewTester(a.View, 1320, 840)
+			tt.SetLocale("en")
+			a.runOnUI(func() { a.openHistoryDraft(historyDirectory(first), "continue in A") })
+			tt.Frame()
+			tt.Frame()
+			draft := a.activeTab()
+			repoID := a.Repos[draft.NewRepoIdx].ID
+			a.runOnUI(func() { a.handlePickedDirectory(historyDirectory(second)) })
+			tt.Frame()
+			tt.Frame()
+			if a.activeTab() == draft || len(a.Repos) != 2 {
+				t.Fatal("expected a new tab for B")
+			}
+			a.runOnUI(func() {
+				p := a.focusedPane()
+				a.closeTab(p, p.ActiveTab)
+				switch action {
+				case "reordered":
+					a.Repos[0], a.Repos[1] = a.Repos[1], a.Repos[0]
+				case "replaced":
+					a.repoByID(repoID).Path = second
+				case "removed":
+					a.removeRepo(repoID)
+				case "missing":
+					if err := os.Remove(first); err != nil {
+						t.Fatal(err)
+					}
+				case "worktree":
+					r := a.repoByID(repoID)
+					r.Worktrees = r.Worktrees[1:]
+				}
+			})
+			tt.Frame()
+			tt.Frame()
+			if a.activeTab() != draft {
+				t.Fatal("did not return to the original draft")
+			}
+			if err := tt.Focus(a.t("blank.placeholder")); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if action == "send" || action == "reordered" {
+				if len(a.Threads) != 1 {
+					t.Fatalf("got %d sessions", len(a.Threads))
+				}
+				if th := a.Threads[0]; th.RepoID != repoID || th.WorktreePath != first {
+					t.Fatalf("wrong folder %q, want %q", th.WorktreePath, first)
+				}
+			} else if len(a.Threads) != 0 || draft.NewPrompt != "continue in A" || draft.ThreadID != "" {
+				t.Fatal("invalid target must leave the draft unsent")
+			}
+			if action == "removed" {
+				summaryClick(t, tt, a.t("sidebar.addRepoTitle")+" ▾")
+				summaryClick(t, tt, a.Repos[0].Name)
+				if err := tt.Focus(a.t("blank.placeholder")); err != nil {
+					t.Fatal(err)
+				}
+				tt.Key(0, ui.KeyEnter)
+				if len(a.Threads) != 1 || a.Threads[0].WorktreePath != second {
+					t.Fatal("explicitly selecting B must allow sending the preserved draft there")
+				}
+			}
+		})
 	}
 }
