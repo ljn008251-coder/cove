@@ -74,7 +74,9 @@ func (a *App) refreshLocalTitle(t *Thread) {
 			break
 		}
 	}
-	if first == "" || (t.Title != "" && t.Title != t.Branch && t.Title != promptTitle(first)) {
+	// On restore the first visible prompt may be a later turn. A matching
+	// saved base still identifies a title originally derived from a prompt.
+	if first == "" || (t.Title != "" && t.Title != t.localTitleBase && t.Title != t.Branch && t.Title != promptTitle(first)) {
 		return
 	}
 	t.localTitleBase = t.Title
@@ -100,6 +102,8 @@ func (a *App) sidebarNumbers() map[*Thread]string {
 		if th == nil {
 			continue
 		}
+		// A rename can change the prefix on other rows in this workspace.
+		trackRev(&th.sessionRev)
 		if title := strings.ToLower(strings.TrimSpace(th.displayTitle())); title != "" {
 			k := key{th.RepoID, title}
 			groups[k] = append(groups[k], th)

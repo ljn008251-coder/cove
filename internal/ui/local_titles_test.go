@@ -1,6 +1,8 @@
 package coveui
 
 import (
+	"cove/internal/agent"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -96,5 +98,93 @@ func TestLocalTitleSetting(t *testing.T) {
 	saved, err := config.Load(path)
 	if err != nil || !saved.LocalTitles || !a.LocalTitles {
 		t.Fatalf("preference %t, %v", saved.LocalTitles, err)
+	}
+}
+
+func TestLocalTitleNumbersFollowAgentRename(t *testing.T) {
+	for _, theme := range []int{1, 2} {
+		a := NewApp()
+		a.DisableLiveTerminal()
+		a.PrepareLiveWorkspace()
+		defer a.Close()
+		a.ThemeMode = theme
+		a.LocalTitles = true
+		first := &Thread{ID: "one", Title: "TwinTitle", Workspace: WorkspaceQuick, Provider: ProviderCodex, Status: StatusReady, StartedAt: time.Unix(1, 0)}
+		second := &Thread{ID: "two", Title: "TwinTitle", Workspace: WorkspaceQuick, Provider: ProviderCodex, Status: StatusReady, StartedAt: time.Unix(2, 0)}
+		a.Threads = []*Thread{first, second}
+		tt := ui.NewTester(a.View, 1320, 840)
+		tt.SetLocale("en")
+		tt.Frame()
+		twins := func() bool { return tt.HasExactText("01 · TwinTitle") && tt.HasExactText("02 · TwinTitle") }
+		if !twins() {
+			t.Fatalf("missing initial numbers %q", tt.Texts())
+		}
+		rename := func(title string) {
+			a.postOnUI(func() {
+				a.applyAgentEvent(second, &Message{}, agent.Event{Kind: agent.EventSessionInfo, SessionTitle: title}, nil, false)
+			})
+			tt.Frame()
+			tt.Frame()
+		}
+		rename("NewTopic")
+		if !tt.HasExactText("TwinTitle") || !tt.HasExactText("NewTopic") || tt.HasExactText("01 · TwinTitle") || tt.HasExactText("02 · NewTopic") {
+			t.Error("numbers did not clear on rename")
+		}
+		rename("TwinTitle")
+		if !twins() {
+			t.Error("numbers did not return on collision")
+		}
+	}
+}
+
+func TestLocalTitleTruncatedSessionRestore(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "preferences.json")
+	prefs := config.DefaultPreferences()
+	prefs.Onboarded, prefs.LocalTitles = true, true
+	a := NewApp()
+	a.DisableLiveTerminal()
+	a.ApplyPreferences(path, prefs)
+	for _, id := range []string{"prompt", "agent", "manual"} {
+		th := &Thread{ID: id, Title: "Please fix example", Workspace: WorkspaceQuick, Provider: ProviderCodex, Status: StatusReady}
+		for i := 0; i < 31; i++ {
+			prompt := "continue"
+			if i == 0 {
+				prompt = th.Title
+			}
+			if i == 30 {
+				prompt = "new task: refactor sample"
+			}
+			th.Messages = append(th.Messages, &Message{ID: fmt.Sprint("u", i), IsUser: true, Text: prompt}, &Message{ID: fmt.Sprint("a", i), Text: "OK"})
+		}
+		a.refreshLocalTitle(th)
+		if th.displayTitle() != "refactor sample" {
+			t.Fatal(th.displayTitle())
+		}
+		if id == "agent" {
+			th.Title = "Agent choice"
+		}
+		if id == "manual" {
+			th.CustomTitle = "Pinned name"
+		}
+		a.Threads = append(a.Threads, th)
+	}
+	a.savePreferences()
+	a.Close()
+	saved, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := NewApp()
+	b.DisableLiveTerminal()
+	defer b.Close()
+	b.ApplyPreferences(path, saved)
+	for id, want := range map[string]string{"prompt": "refactor sample", "agent": "Agent choice", "manual": "Pinned name"} {
+		th := b.threadByID(id)
+		if th == nil || len(th.Messages) != 60 {
+			t.Fatalf("missing truncated transcript for %s", id)
+		}
+		if got := th.displayTitle(); got != want {
+			t.Errorf("%s restored as %q, want %q", id, got, want)
+		}
 	}
 }

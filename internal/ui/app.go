@@ -836,6 +836,9 @@ func (a *App) ApplyPreferences(path string, p config.Preferences) {
 				ExternalUpdatedAt: st.ExternalUpdatedAt,
 				ExternalMsgCount:  st.ExternalMsgCount,
 			}
+			if st.PromptTitle {
+				th.localTitleBase = st.Title
+			}
 			if st.TUIStartedAt != "" {
 				if ts, err := time.Parse(time.RFC3339Nano, st.TUIStartedAt); err == nil {
 					th.tuiStartedAt = ts
@@ -1440,6 +1443,7 @@ func (a *App) savePreferencesAfter(onSaved func(error)) {
 			ID:               th.ID,
 			RepoID:           th.RepoID,
 			Title:            th.Title,
+			PromptTitle:      th.Title != "" && th.Title == th.localTitleBase,
 			CustomTitle:      th.CustomTitle,
 			Branch:           th.Branch,
 			BaseBranch:       th.BaseBranch,
