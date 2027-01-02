@@ -225,22 +225,38 @@ func (a *App) renderSidebarContent(pal components.Palette) {
 			r.sidebar(pal)
 			return
 		}
-		a.sidebarActions(pal, a.sig.searchQuery, a.sig.statusFilter, func() bool { return false }, func() { a.addLocalRepoDialog(); a.Sync() })
+		ui.Effect(a.refreshArchive)
+		ui.DynamicOn(a.archive.open.Get, func(open bool) {
+			if open {
+				a.renderArchive(pal)
+				return
+			}
+			a.sidebarActions(pal, a.sig.searchQuery, a.sig.statusFilter, func() bool { return false }, func() { a.addLocalRepoDialog(); a.Sync() })
 
-		// Name changes must not remount a pressed header before pointer release.
-		names := ui.NewMemoFunc(func() map[string]string {
-			a.sig.sidebarRev.Get()
-			return a.workspaceLabels()
-		}, maps.Equal[map[string]string, map[string]string])
-		var snap sidebarSnapshot
-		ui.List(func() []sidebarRow {
-			rows, nextSnap := a.buildSidebarRows(names.Get())
-			snap = nextSnap
-			snap.names = names
-			return rows
-		}, func(row sidebarRow) string { return row.key }, func(row sidebarRow, _ ui.ListRow) {
-			a.drawSidebarRow(pal, row, &snap)
-		}).EstimatedRowHeight(32).Style(s.Grow(1), s.Width(s.Fill), s.Padding(0, 8, 12, 8)).Key("sidebar-list")
+			// Keep changing prefixes out of ui.List row equality so a rename
+			// cannot unmount a pressed session before pointer release.
+			numbers := ui.NewMemoFunc(func() map[*Thread]string {
+				a.sig.sidebarRev.Get()
+				if !a.LocalTitles {
+					return nil
+				}
+				return a.sidebarNumbers()
+			}, maps.Equal[map[*Thread]string, map[*Thread]string])
+			names := ui.NewMemoFunc(func() map[string]string {
+				a.sig.sidebarRev.Get()
+				return a.workspaceLabels()
+			}, maps.Equal[map[string]string, map[string]string])
+			var snap sidebarSnapshot
+			ui.List(func() []sidebarRow {
+				rows, nextSnap := a.buildSidebarRows(names.Get())
+				snap = nextSnap
+				snap.names = names
+				snap.numbers = numbers
+				return rows
+			}, func(row sidebarRow) string { return row.key }, func(row sidebarRow, _ ui.ListRow) {
+				a.drawSidebarRow(pal, row, &snap)
+			}).EstimatedRowHeight(32).Style(s.Grow(1), s.Width(s.Fill), s.Padding(0, 8, 12, 8)).Key("sidebar-list")
+		})
 
 		ui.Dynamic(func() {
 			a.sig.sidebarRev.Get()
@@ -294,6 +310,11 @@ func (a *App) renderSidebarContent(pal components.Palette) {
 			ui.Row().Style(s.Gap(2), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 				ui.Dynamic(func() {
 					a.sig.sidebarRev.Get()
+					label := a.t("archive.title")
+					components.IconButton(pal, label, icons.schedule, a.archive.open.Get()).Tooltip(label).Key("archive-toggle").OnClick(func() {
+						a.archive.selected.Set("")
+						a.archive.open.Set(!a.archive.open.Peek())
+					})
 					if a.Runner == nil {
 						components.GhostButton(pal, a.t("sidebar.simulateHook"), nil, pal.TextMuted, false).OnClick(func() {
 							a.simulateBackgroundHook()
@@ -395,6 +416,7 @@ type sidebarProject struct {
 }
 
 type sidebarSnapshot struct {
+	numbers        *ui.Memo[map[*Thread]string]
 	names          *ui.Memo[map[string]string]
 	activeID       string
 	sectionThreads map[string][]*Thread
@@ -834,7 +856,7 @@ func (a *App) drawSidebarRow(pal components.Palette, row sidebarRow, snap *sideb
 			dropHint = a.t("moveSession.dropQuickChat")
 		}
 		ui.Box().Style(s.Width(s.Fill), s.Padding(row.topPad, 0, 0, 4)).Children(func() {
-			a.renderSessionRow(pal, row.prefix, row.thread, nil, row.branch, row.active, row.showQuickRm, row.movable, dropTarget, dropHint)
+			a.renderSessionRow(pal, snap.numbers, row.prefix, row.thread, nil, row.branch, row.active, row.showQuickRm, row.movable, dropTarget, dropHint)
 		})
 
 	case sidebarRowRepo:
@@ -929,7 +951,7 @@ func (a *App) drawSidebarRow(pal components.Palette, row sidebarRow, snap *sideb
 		}
 		sidebarRail(pal, 15, 0, false, row.groupLast, row.repoActive, func() {
 			sidebarRail(pal, 10, 2, row.first, row.last, row.groupActive, func() {
-				a.renderSessionRow(pal, "sess-", th, func() bool { return a.prs.worktrees[threadWorktreeKey(th)] != nil }, row.branch, row.active, row.showQuickRm, row.movable, dropTarget, dropHint)
+				a.renderSessionRow(pal, snap.numbers, "sess-", th, func() bool { return a.prs.worktrees[threadWorktreeKey(th)] != nil }, row.branch, row.active, row.showQuickRm, row.movable, dropTarget, dropHint)
 			})
 		})
 	}
@@ -1172,6 +1194,7 @@ func threadMatchesSidebarFilter(th *Thread, statusFilter int, q string) bool {
 	if q != "" {
 		trackRev(&th.sessionRev)
 		return strings.Contains(strings.ToLower(th.displayTitle()), q) ||
+			(th.localTitle != "" && strings.Contains(strings.ToLower(th.Title), q)) ||
 			strings.Contains(strings.ToLower(th.Branch), q) ||
 			strings.Contains(strings.ToLower(th.ModelLabel), q) ||
 			strings.Contains(strings.ToLower(string(th.Provider)), q)
@@ -1727,7 +1750,7 @@ func (a *App) renderSidebarPR(pal components.Palette, keyPrefix string, th *Thre
 	})
 }
 
-func (a *App) renderSessionRow(pal components.Palette, keyPrefix string, th *Thread, shared func() bool, worktreeShortBranch string, active, showQuickRemove, movable bool, dropTarget *MoveSessionTarget, dropHint string) {
+func (a *App) renderSessionRow(pal components.Palette, numbers *ui.Memo[map[*Thread]string], keyPrefix string, th *Thread, shared func() bool, worktreeShortBranch string, active, showQuickRemove, movable bool, dropTarget *MoveSessionTarget, dropHint string) {
 	padV := float32(5)
 	if a.CompactDensity {
 		padV = 3
@@ -1738,7 +1761,7 @@ func (a *App) renderSessionRow(pal components.Palette, keyPrefix string, th *Thr
 	label := ui.NewMemo(func() sessionLabel {
 		trackRev(&th.sessionRev)
 		title, tag := sessionDisplayLabel(th, worktreeShortBranch)
-		return sessionLabel{title, tag}
+		return sessionLabel{numbers.Get()[th] + title, tag}
 	})
 	wrapAttrs := []s.Attr{
 		s.Width(s.Fill),

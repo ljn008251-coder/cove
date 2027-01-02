@@ -490,6 +490,8 @@ type Thread struct {
 	checkingDir bool
 
 	HandoffSource          string
+	HistoryPinned          bool
+	PreviousSessions       []config.AgentSession
 	HandoffGoal            string
 	cacheGeneration        string
 	Unread                 bool
@@ -499,6 +501,10 @@ type Thread struct {
 	RepoID                 string
 	Title                  string
 	CustomTitle            string
+	localTitle             string
+	localTitleBase         string
+	firstPromptLabel       string
+	createdAt              time.Time
 	Branch                 string
 	BaseBranch             string
 	WorktreePath           string
@@ -662,6 +668,9 @@ func (t *Thread) diffStats() (added, deleted int) {
 func (t *Thread) displayTitle() string {
 	if t.CustomTitle != "" {
 		return t.CustomTitle
+	}
+	if t.localTitle != "" && t.Title == t.localTitleBase {
+		return t.localTitle
 	}
 	return t.Title
 }

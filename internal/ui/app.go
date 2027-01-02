@@ -181,6 +181,7 @@ type App struct {
 	BackgroundRuns            bool
 	PreventSleep              bool
 	InputPredictions          bool
+	LocalTitles               bool
 	MobileSyncEnabled         bool
 	// MobileSyncNetwork is "" (auto: relay -> custom -> tailscale -> lan), "relay", "custom", "tailscale", or "lan".
 	MobileSyncNetwork string
@@ -312,6 +313,7 @@ type App struct {
 	openAgentTerminal      func(dir string, command []string, env []string) (*terminal.Terminal, error)
 	renderTerminalView     func(*terminal.Terminal) ui.Element
 	closeTerminalFunc      func(*terminal.Terminal)
+	archive                archiveBrowser
 	history                historyImport
 	historyChecked         map[string]bool
 	listSessions           func(context.Context, agent.Provider) ([]agent.LocalSession, error)
@@ -478,6 +480,7 @@ func (a *App) ApplyPreferences(path string, p config.Preferences) {
 	a.BackgroundRuns = p.BackgroundRuns == nil || *p.BackgroundRuns
 	a.setPreventSleep(p.PreventSleep)
 	a.InputPredictions = p.InputPredictions
+	a.LocalTitles = p.LocalTitles
 	a.analytics.disabled = p.DisableAnalytics
 	a.syncAnalytics()
 	a.MobileSyncEnabled = p.MobileSyncOn()
@@ -798,6 +801,7 @@ func (a *App) ApplyPreferences(path string, p config.Preferences) {
 			seenThreadIDs[thID] = true
 			th := &Thread{
 				ID:               thID,
+				createdAt:        st.CreatedAt,
 				RepoID:           st.RepoID,
 				Title:            st.Title,
 				CustomTitle:      st.CustomTitle,
@@ -827,12 +831,18 @@ func (a *App) ApplyPreferences(path string, p config.Preferences) {
 				Queue:            restoreQueue(st.Queue),
 
 				HandoffSource:     st.HandoffSource,
+				PreviousSessions:  slices.Clone(st.PreviousSessions),
+				HistoryPinned:     st.HistoryPinned,
 				HandoffGoal:       st.HandoffGoal,
 				ContextWindowID:   st.ContextWindowID,
 				ExternalSource:    st.ExternalSource,
 				ExternalID:        st.ExternalID,
 				ExternalUpdatedAt: st.ExternalUpdatedAt,
 				ExternalMsgCount:  st.ExternalMsgCount,
+			}
+			if st.PromptTitle {
+				th.localTitleBase = st.Title
+				th.firstPromptLabel = st.FirstPromptLabel
 			}
 			if st.TUIStartedAt != "" {
 				if ts, err := time.Parse(time.RFC3339Nano, st.TUIStartedAt); err == nil {
@@ -852,6 +862,7 @@ func (a *App) ApplyPreferences(path string, p config.Preferences) {
 				}
 			}
 			a.Threads = append(a.Threads, th)
+			a.refreshLocalTitle(th)
 		}
 		if p.ChatLayout == nil {
 			a.resetChatPanes()
@@ -1437,6 +1448,9 @@ func (a *App) savePreferencesAfter(onSaved func(error)) {
 			ID:               th.ID,
 			RepoID:           th.RepoID,
 			Title:            th.Title,
+			PromptTitle:      th.Title != "" && th.Title == th.localTitleBase,
+			FirstPromptLabel: th.firstPromptLabel,
+			CreatedAt:        th.creationTime(),
 			CustomTitle:      th.CustomTitle,
 			Branch:           th.Branch,
 			BaseBranch:       th.BaseBranch,
@@ -1462,6 +1476,8 @@ func (a *App) savePreferencesAfter(onSaved func(error)) {
 			ReviewNotes:      slices.Clone(th.ReviewNotes),
 
 			HandoffSource:     th.HandoffSource,
+			PreviousSessions:  slices.Clone(th.PreviousSessions),
+			HistoryPinned:     th.HistoryPinned,
 			HandoffGoal:       th.HandoffGoal,
 			ContextWindowID:   th.ContextWindowID,
 			ExternalSource:    th.ExternalSource,
@@ -1550,6 +1566,7 @@ func (a *App) savePreferencesAfter(onSaved func(error)) {
 		BackgroundRuns:              &backgroundRuns,
 		PreventSleep:                a.PreventSleep,
 		InputPredictions:            a.InputPredictions,
+		LocalTitles:                 a.LocalTitles,
 		DisableAnalytics:            a.analytics.disabled,
 		MobileSyncEnabled:           &mobileSyncOn,
 		MobileSyncNetwork:           a.MobileSyncNetwork,
@@ -1799,7 +1816,12 @@ func (a *App) toast(msg string) {
 }
 
 func (a *App) t(key string) string {
-	return i18n.T(a.lang(), key)
+	label := i18n.T(a.lang(), key)
+	switch key {
+	case "settings.appearance.fontSizeDesc", "bots.toggleInspector", "chat.hideTray":
+		return desktopKeyLabel(label)
+	}
+	return label
 }
 
 func (a *App) tf(key string, args map[string]any) string {
@@ -3311,6 +3333,7 @@ func (a *App) trySteerActiveRun(tab *ChatTab, t *Thread, liveMsg *Message, promp
 			}
 			nextReply := &Message{ID: a.nextID("msg-a"), CreatedAt: time.Now(), ThinkingLive: true}
 			t.Messages = append(t.Messages, userMessage, nextReply)
+			a.refreshLocalTitle(t)
 			t.runningMessage = nextReply
 			t.Status = StatusRunning
 		} else if idx := slices.Index(t.Messages, liveMsg); idx >= 0 {
@@ -3461,6 +3484,7 @@ func (a *App) dispatchQueuedMessage(tab *ChatTab, t *Thread, msg QueuedMessage) 
 		}
 	}
 	t.Messages = append(t.Messages, user)
+	a.refreshLocalTitle(t)
 	if tab != nil {
 		tab.ForceScrollBottom = true
 	} else {
@@ -3666,6 +3690,17 @@ func (a *App) hasOnlyDemoRepos() bool {
 }
 
 func (a *App) createThreadInTab(pane *ChatPane, tab *ChatTab) {
+	if tab.summarizingHistory() {
+		return
+	}
+	if tab.history != nil && tab.NewSessionMode != NewSessionQuick {
+		a.sendHistoryDraft(pane, tab)
+		return
+	}
+	a.startThreadInTab(pane, tab)
+}
+
+func (a *App) startThreadInTab(pane *ChatPane, tab *ChatTab) {
 	prompt := strings.TrimSpace(tab.NewPrompt)
 	atts := cloneAttachments(tab.Attachments)
 	if prompt == "" && len(atts) == 0 {
@@ -3674,8 +3709,13 @@ func (a *App) createThreadInTab(pane *ChatPane, tab *ChatTab) {
 	}
 	// A saved, explicitly selected ZCode model must never fall through to
 	// another agent because its current account was not verified.
-	if tab.NewProvider == ProviderZCode && !a.agentModelReady(ProviderZCode, firstNonEmpty(tab.NewModelID, a.defaultModelIDFor(ProviderZCode))) {
+	if (tab.history != nil && !a.canSelectAgent(tab.NewProvider)) ||
+		(tab.NewProvider == ProviderZCode && !a.agentModelReady(ProviderZCode, firstNonEmpty(tab.NewModelID, a.defaultModelIDFor(ProviderZCode)))) {
 		a.toast(a.t("settings.agents.zcodeModelUnavailable"))
+		return
+	}
+	if tab.NewSessionMode != NewSessionQuick && tab.NewRepoIdx < 0 {
+		a.toast(a.t("history.directory"))
 		return
 	}
 	model := a.syncBlankAgent(tab)
@@ -3754,6 +3794,7 @@ func (a *App) createThreadInTab(pane *ChatPane, tab *ChatTab) {
 			th.Status = StatusReady
 		}
 		a.Threads = append([]*Thread{th}, a.Threads...)
+		a.refreshLocalTitle(th)
 		tab.bindThread(th)
 		tab.NewPrompt = ""
 		tab.Attachments = nil
@@ -3848,6 +3889,7 @@ func (a *App) createThreadInTab(pane *ChatPane, tab *ChatTab) {
 			th.Status = StatusReady
 		}
 		a.Threads = append([]*Thread{th}, a.Threads...)
+		a.refreshLocalTitle(th)
 		tab.bindThread(th)
 		tab.NewPrompt = ""
 		tab.Attachments = nil
@@ -3922,6 +3964,7 @@ func (a *App) createThreadInTab(pane *ChatPane, tab *ChatTab) {
 			th.Status = StatusReady
 		}
 		a.Threads = append([]*Thread{th}, a.Threads...)
+		a.refreshLocalTitle(th)
 		tab.bindThread(th)
 		tab.NewPrompt = ""
 		tab.Attachments = nil
@@ -3972,6 +4015,7 @@ func (a *App) createThreadInTab(pane *ChatPane, tab *ChatTab) {
 			},
 		}
 		a.Threads = append([]*Thread{th}, a.Threads...)
+		a.refreshLocalTitle(th)
 		tab.bindThread(th)
 		tab.NewPrompt = ""
 		tab.Attachments = nil
@@ -4039,6 +4083,7 @@ func (a *App) createThreadInTab(pane *ChatPane, tab *ChatTab) {
 	}
 
 	a.Threads = append([]*Thread{th}, a.Threads...)
+	a.refreshLocalTitle(th)
 	tab.bindThread(th)
 	tab.NewPrompt = ""
 	tab.Attachments = nil
@@ -4387,6 +4432,7 @@ func (a *App) submitNewWorktreeModal(repo Repo, openInTUI bool) {
 			IsDemo:       repo.IsDemo,
 		}
 		a.Threads = append([]*Thread{th}, a.Threads...)
+		a.refreshLocalTitle(th)
 		pane := a.focusedPane()
 		a.openThreadInPane(pane, th.ID)
 		if openInTUI {
@@ -4442,6 +4488,7 @@ func (a *App) submitNewWorktreeModal(repo Repo, openInTUI bool) {
 		IsDemo:       repo.IsDemo,
 	}
 	a.Threads = append([]*Thread{th}, a.Threads...)
+	a.refreshLocalTitle(th)
 	pane := a.focusedPane()
 	a.openThreadInPane(pane, th.ID)
 	if openInTUI {
@@ -4659,6 +4706,20 @@ func (a *App) removeRepo(repoID string) {
 	a.Threads = slices.DeleteFunc(a.Threads, func(x *Thread) bool { return x.RepoID == repoID })
 	for _, tid := range removedIDs {
 		a.removeThreadFromTabs(tid)
+	}
+	removed := a.repoIndexByID(repoID)
+	for _, pane := range a.Panes {
+		for _, tab := range pane.Tabs {
+			if tab.ThreadID != "" || tab.HostURL != "" || tab.NewRepoIdx < removed {
+				continue
+			}
+			if tab.NewRepoIdx == removed && tab.NewSessionMode != NewSessionQuick {
+				// Require an explicit selection instead of redirecting the draft.
+				tab.NewRepoIdx = -1
+			} else if tab.NewRepoIdx > removed {
+				tab.NewRepoIdx--
+			}
+		}
 	}
 	a.Repos = removeRepoByID(a.Repos, repoID)
 	a.cleanupRepoState(repoID)

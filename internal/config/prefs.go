@@ -163,6 +163,12 @@ type SavedGoal struct {
 	LastCheck       string `json:"lastCheck,omitempty"`
 }
 
+// Previous CLI sessions can be looked up, but are never resumed by a different provider.
+type AgentSession struct {
+	Provider  string `json:"provider"`
+	SessionID string `json:"session_id"`
+}
+
 // SavedThread persists a conversation and its CLI session ID (isolated Git
 // worktree, main repository directory, or lightweight no-repo quick chat).
 type SavedThread struct {
@@ -173,6 +179,9 @@ type SavedThread struct {
 	ID               string            `json:"id"`
 	RepoID           string            `json:"repo_id,omitempty"`
 	Title            string            `json:"title"`
+	CreatedAt        time.Time         `json:"created_at,omitzero"`
+	FirstPromptLabel string            `json:"first_prompt_label,omitempty"`
+	PromptTitle      bool              `json:"prompt_title,omitempty"` // Title was derived from the original prompt, which may no longer be saved.
 	CustomTitle      string            `json:"custom_title,omitempty"`
 	Branch           string            `json:"branch,omitempty"`
 	BaseBranch       string            `json:"base_branch,omitempty"`
@@ -185,6 +194,8 @@ type SavedThread struct {
 	ModelLabel       string            `json:"model_label"`
 	ImportedDir      *string           `json:"imported_dir,omitempty"`
 	SessionID        string            `json:"session_id,omitempty"`
+	HistoryPinned    bool              `json:"history_pinned,omitempty"`
+	PreviousSessions []AgentSession    `json:"previous_sessions,omitempty"`
 	CodexPrivate     bool              `json:"codex_private,omitempty"`
 	ContextCarryover bool              `json:"context_carryover,omitempty"`
 	AnalyticsDay     string            `json:"analytics_day,omitempty"`
@@ -313,6 +324,7 @@ type Preferences struct {
 	BackgroundRuns    *bool             `json:"background_runs_enabled,omitempty"`
 	PreventSleep      bool              `json:"prevent_sleep,omitempty"`
 	InputPredictions  bool              `json:"input_predictions,omitempty"`
+	LocalTitles       bool              `json:"local_titles,omitempty"`
 	DisableAnalytics  bool              `json:"disable_analytics,omitempty"`
 	MobileSyncEnabled *bool             `json:"mobile_sync_enabled,omitempty"`
 	// MobileSyncNetwork selects the URL embedded in the pairing QR code:
